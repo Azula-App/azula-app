@@ -34,6 +34,13 @@
 ### Store notes
 
 ```text
+```
+
+## [0.0.10] - 2026-11-29
+
+### Store notes
+
+```text
 • On Android, your phone can now host a Linux VM for your cloud coding sessions. Set it up in Settings under "host compute on this phone". It needs Android 14 or newer, a phone with Android's virtualization framework, 6 GB of memory and 20 GB free. Tested on Pixel 8, 9, 10a and 11.
 ```
 

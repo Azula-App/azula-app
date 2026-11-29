@@ -36,6 +36,7 @@
 ```text
 - Hosting compute on your phone keeps the phone responsive during big builds: the VM gets less memory by default and uses half the cores.
 - Stop in the hosting notification works even when the phone is busy.
+- The VM repairs disk errors at startup instead of starting read-only.
 ```
 
 ### Fixed
@@ -51,6 +52,10 @@
   the rest to the phone. A build at the default parallelism took as long.
 - Stop (in the notification or the app) stops the VM at once, instead of
   waiting behind other host work, which under memory pressure took minutes.
+- The VM repairs the disk errors its startup check finds, instead of starting
+  with a read-only disk on which jobs and the tools install failed.
+- Android no longer flags the app as incompatible with 16 KB memory pages:
+  the VM host library (from azula-cli 0.4.4) is now 16 KB-aligned.
 
 ## [0.0.10] - 2026-11-29
 

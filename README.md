@@ -99,7 +99,7 @@ that you scan with your phone to pair.
 ### Host compute on this phone
 
 The Android app can host a Linux VM for your cloud sessions
-(`azula-docs/openspec/changes/compute-android-app-host/`), from **Settings → "host compute on this
+(`azula-docs/openspec/specs/remote-compute/`, "Android app host"), from **Settings → "host compute on this
 phone"**. Build a copy that installs beside the real app with `scripts/side-by-side.sh dev`
 (after `scripts/vmhost-artifacts.sh`): it is `app.azula.dev`, labelled "Azula dev", with a blue
 icon instead of the real app's black, so the launcher tells them apart. Any other name works too,

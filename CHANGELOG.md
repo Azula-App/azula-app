@@ -34,6 +34,13 @@
 ### Store notes
 
 ```text
+```
+
+## [0.0.11] - 2026-11-29
+
+### Store notes
+
+```text
 - Hosting compute on your phone keeps the phone responsive during big builds: the VM gets less memory by default and uses half the cores.
 - Stop in the hosting notification works even when the phone is busy.
 - The VM repairs disk errors at startup instead of starting read-only.

@@ -2,10 +2,13 @@ package dev.azula.vmhost
 
 /** What hosting would use. Defaults chosen by [evaluateCapability]; S1's "advanced" panel changes them. */
 data class HostPlan(
+    /** vCPUs the guest keeps online: AVF gives it one per core, and its seed takes half offline. */
     val cpus: Int,
     val memoryMb: Int,
     val diskGb: Int,
     val downloadMb: Int,
+    /** The most memory an override may give the guest: the "advanced" stepper's ceiling. */
+    val maxMemoryMb: Int = memoryMb,
 )
 
 /** Why a phone can't host. One plain sentence per reason lives in [CannotHost.message]. */
@@ -49,15 +52,40 @@ const val MIN_RAM_BYTES = 6L shl 30
 const val MIN_FREE_BYTES = 20L shl 30
 const val DEFAULT_DISK_GB = 16
 const val DOWNLOAD_MB = 400
-private const val MEMORY_STEP_MB = 256
+private const val MEMORY_STEP_MB = 512
+
+/**
+ * RAM the default leaves the phone. Guest memory stays resident on the phone (shared memory,
+ * with no balloon), and on the Pixel 10a (7.4 GiB) a guest of 3584 MB starved Android: lmkd
+ * kills, and the host app too slow to answer or to stop. 3072 MB was fine (azula-docs
+ * compute-host-performance 3.7).
+ */
+private const val DEFAULT_PHONE_RESERVE_MB = 4608L
+/** RAM the "advanced" ceiling leaves the phone: 3072 MB of guest on the 10a, the most measured fine. */
+private const val CEILING_PHONE_RESERVE_MB = 4096L
+
+/** Default guest memory: `min(RAM / 2, RAM - 4.5 GiB)`, floored to 512 MB, at least [MIN_PLAN_MEMORY_MB]. */
+fun defaultMemoryMb(totalRamBytes: Long): Int {
+    val ram = totalRamBytes shr 20
+    return floorToStep(minOf(ram / 2, ram - DEFAULT_PHONE_RESERVE_MB)).coerceAtLeast(MIN_PLAN_MEMORY_MB)
+}
+
+/** The memory ceiling: `RAM - 4 GiB`, floored to 512 MB, and never below the default. */
+fun maxMemoryMb(totalRamBytes: Long): Int =
+    maxOf(defaultMemoryMb(totalRamBytes), floorToStep((totalRamBytes shr 20) - CEILING_PHONE_RESERVE_MB))
+
+/** vCPUs the guest keeps online for [cores] phone cores: half, rounded up (the seed's azula-cpus). */
+fun guestCpus(cores: Int): Int = (cores.coerceAtLeast(1) + 1) / 2
+
+private fun floorToStep(mb: Long): Int = (mb.coerceAtLeast(0) / MEMORY_STEP_MB * MEMORY_STEP_MB).toInt()
 
 /**
  * The capability check (design D9 S1). Pure: checks run in the order the user
  * could fix them (OS, hypervisor, RAM, storage), the hidden-API probe last because
  * it is the only one that needs the exemption to have been attempted.
  *
- * The plan defaults: about 50% of RAM (floored to 256 MB), every core, and a disk
- * of `min(16 GiB, 25% of free space)`.
+ * The plan defaults: [defaultMemoryMb] (ceiling [maxMemoryMb]), half the cores
+ * ([guestCpus]), and a disk of `min(16 GiB, 25% of free space)`.
  */
 fun evaluateCapability(i: CapabilityInputs): CapabilityResult {
     fun no(reason: CannotHostReason, message: String) = CapabilityResult.CannotHost(reason, message)
@@ -86,9 +114,16 @@ fun evaluateCapability(i: CapabilityInputs): CapabilityResult {
     if (!i.hiddenApiWorks) {
         return no(CannotHostReason.HIDDEN_API_BLOCKED, "this android version blocks the vm api azula needs")
     }
-    val memoryMb = ((i.totalRamBytes shr 20) / 2 / MEMORY_STEP_MB * MEMORY_STEP_MB).toInt()
     val diskGb = diskSizeGb(i.freeStorageBytes)
-    return CapabilityResult.CanHost(HostPlan(i.cpuCount.coerceAtLeast(1), memoryMb, diskGb, DOWNLOAD_MB))
+    return CapabilityResult.CanHost(
+        HostPlan(
+            cpus = guestCpus(i.cpuCount),
+            memoryMb = defaultMemoryMb(i.totalRamBytes),
+            diskGb = diskGb,
+            downloadMb = DOWNLOAD_MB,
+            maxMemoryMb = maxMemoryMb(i.totalRamBytes),
+        ),
+    )
 }
 
 /** The guest disk's default size (design D9): `min(16 GiB, 25% of free space)`, in whole GiB. */

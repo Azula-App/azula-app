@@ -49,7 +49,8 @@ class HostService : Service() {
     @Volatile private var vm: VirtualMachine? = null
     @Volatile private var brokerUp = false
     private var active = false
-    private var stopping = false
+    /** Set on [ops], and also by STOP's hard stop from the main thread. */
+    @Volatile private var stopping = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var bridge: Bridge? = null
     private var proxy: Proxy? = null
@@ -131,6 +132,7 @@ class HostService : Service() {
         when (action) {
             HostProtocol.ACTION_STOP -> {
                 synchronized(provisionLock) { provisionCancel.set(true); provisioning = false }
+                stopVmNow()
                 ops.execute {
                     stopAll()
                     publish(HostPhase.STOPPED, "")
@@ -567,6 +569,22 @@ class HostService : Service() {
     }
 
     // ---- stop ----
+
+    /**
+     * STOP's first step, off [ops]: stop the VM itself, which ends crosvm and gives its memory
+     * back to the phone at once. The orderly teardown ([stopAll]) waits its turn on [ops], and
+     * with the guest holding most of the phone's memory this process can thrash so badly that
+     * turn takes minutes (compute-host-performance 3.7). `stopping` set first makes the VM's
+     * onStopped read as a stop, not a crash to restart from.
+     */
+    private fun stopVmNow() {
+        stopping = true
+        val v = vm ?: return
+        Thread({
+            HostLog.to("host", "stop: stopping the vm directly")
+            try { v.stop() } catch (e: Throwable) { HostLog.to("host", "stop: vm.stop: $e") }
+        }, "vmhost-stop").apply { isDaemon = true; start() }
+    }
 
     private fun stopAll() {
         stopping = true

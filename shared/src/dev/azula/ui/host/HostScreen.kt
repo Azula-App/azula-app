@@ -187,11 +187,11 @@ private fun CanHostContent(default: HostPlan, svc: HostSetupService) {
         if (advanced) {
             Stepper("memory", gbText(plan.memoryMb), "host-memory", 
                 onMinus = { svc.setMemoryMb((plan.memoryMb - 512).coerceAtLeast(MIN_MEMORY_MB)) },
-                onPlus = { svc.setMemoryMb((plan.memoryMb + 512).coerceAtMost(default.memoryMb * 3 / 2)) })
+                onPlus = { svc.setMemoryMb((plan.memoryMb + 512).coerceAtMost(default.maxMemoryMb)) })
             Stepper("disk", "${plan.diskGb} GB", "host-disk",
                 onMinus = { svc.setDiskGb((plan.diskGb - 2).coerceAtLeast(MIN_DISK_GB)) },
                 onPlus = { svc.setDiskGb((plan.diskGb + 2).coerceAtMost(MAX_DISK_GB)) })
-            HostBody("more memory leaves less for your phone. about half of ram is the safe default.")
+            HostBody("more memory leaves less for your phone. the default keeps at least 4.5 GB for it.")
         }
     }
     HostButton("set up", "host-set-up") { svc.setUp() }

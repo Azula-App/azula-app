@@ -2,6 +2,7 @@ import dev.azula.vmhost.CannotHostReason
 import dev.azula.vmhost.CapabilityInputs
 import dev.azula.vmhost.CapabilityResult
 import dev.azula.vmhost.evaluateCapability
+import dev.azula.vmhost.guestCpus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -19,10 +20,32 @@ class CapabilityTest {
 
     @Test fun passesWithDefaults() {
         val plan = assertIs<CapabilityResult.CanHost>(evaluateCapability(ok())).plan
-        assertEquals(8, plan.cpus)
-        assertEquals(4096, plan.memoryMb)
+        assertEquals(4, plan.cpus) // half of 8 cores
+        assertEquals(3584, plan.memoryMb) // 8 GiB - 4.5 GiB, under half
+        assertEquals(4096, plan.maxMemoryMb) // 8 GiB - 4 GiB
         assertEquals(16, plan.diskGb)
         assertEquals(400, plan.downloadMb)
+    }
+
+    @Test fun pixel10aGets2560WithA3072Ceiling() {
+        // MemTotal 7752908 kB. 3584 MB starved it; 2560 and 3072 kept it responsive (compute-host-performance 3.7).
+        val plan = assertIs<CapabilityResult.CanHost>(evaluateCapability(ok().copy(totalRamBytes = 7752908L * 1024))).plan
+        assertEquals(2560, plan.memoryMb)
+        assertEquals(3072, plan.maxMemoryMb)
+    }
+
+    @Test fun bigPhonesKeepHalf() {
+        val plan = assertIs<CapabilityResult.CanHost>(evaluateCapability(ok().copy(totalRamBytes = 12 * gib))).plan
+        assertEquals(6144, plan.memoryMb)
+        assertEquals(8192, plan.maxMemoryMb)
+    }
+
+    @Test fun cpusAreHalfRoundedUp() {
+        assertEquals(1, guestCpus(1))
+        assertEquals(1, guestCpus(0))
+        assertEquals(4, guestCpus(7))
+        assertEquals(4, guestCpus(8))
+        assertEquals(5, guestCpus(9))
     }
 
     @Test fun diskIsQuarterOfFreeSpaceWhenSmallerThan16() {
@@ -31,10 +54,12 @@ class CapabilityTest {
     }
 
     @Test fun memoryFloorsToStep() {
-        // 6 GiB phone: half is 3072 MB, already a multiple of 256.
-        assertEquals(3072, assertIs<CapabilityResult.CanHost>(evaluateCapability(ok().copy(totalRamBytes = 6 * gib))).plan.memoryMb)
-        // 7.5 GiB reported: half is 3840 MB.
-        assertEquals(3840, assertIs<CapabilityResult.CanHost>(evaluateCapability(ok().copy(totalRamBytes = 7680L shl 20))).plan.memoryMb)
+        // 6 GiB phone: 6144 - 4608 = 1536 MB, already a multiple of 512.
+        assertEquals(1536, assertIs<CapabilityResult.CanHost>(evaluateCapability(ok().copy(totalRamBytes = 6 * gib))).plan.memoryMb)
+        // 7.5 GiB reported: 7680 - 4608 = 3072 MB.
+        assertEquals(3072, assertIs<CapabilityResult.CanHost>(evaluateCapability(ok().copy(totalRamBytes = 7680L shl 20))).plan.memoryMb)
+        // 7000 MB: 2392, floored to 2048.
+        assertEquals(2048, assertIs<CapabilityResult.CanHost>(evaluateCapability(ok().copy(totalRamBytes = 7000L shl 20))).plan.memoryMb)
     }
 
     @Test fun oldAndroid() = assertEquals(CannotHostReason.ANDROID_TOO_OLD, reason(ok().copy(sdkInt = 33)))

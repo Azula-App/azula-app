@@ -150,6 +150,14 @@ class HostComputeUiTest {
         assertEquals(PlanOverride(memoryMb = 4608, diskGb = 14), f.host.overrideAtProvision)
     }
 
+    @Test
+    fun memoryStopsAtThePlansCeiling() = hostTest { _, _ ->
+        openHost()
+        tap("host-advanced-toggle")
+        repeat(4) { tap("host-memory-plus") }
+        assertText("host-memory-value", "5 GB") // the fake plan's maxMemoryMb, 5120
+    }
+
     private fun cannotHost(reason: CannotHostReason, mutate: CapabilityInputs.() -> CapabilityInputs, terminalLink: Boolean = false) {
         val result = evaluateCapability(inputs.mutate()) as CapabilityResult.CannotHost
         assertEquals(reason, result.reason)

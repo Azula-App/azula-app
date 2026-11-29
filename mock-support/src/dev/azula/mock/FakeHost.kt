@@ -37,7 +37,7 @@ class FakeVmHost(
     private val flow = MutableStateFlow(HostState())
     override val state: Flow<HostState> = flow
 
-    var capability: CapabilityResult = CapabilityResult.CanHost(HostPlan(cpus = 8, memoryMb = 4096, diskGb = 16, downloadMb = 400))
+    var capability: CapabilityResult = CapabilityResult.CanHost(HostPlan(cpus = 8, memoryMb = 4096, diskGb = 16, downloadMb = 400, maxMemoryMb = 5120))
     var provisionCalls = 0
     var startCalls = 0
     var stopCalls = 0

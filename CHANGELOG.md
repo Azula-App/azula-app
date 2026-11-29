@@ -34,7 +34,23 @@
 ### Store notes
 
 ```text
+- Hosting compute on your phone keeps the phone responsive during big builds: the VM gets less memory by default and uses half the cores.
+- Stop in the hosting notification works even when the phone is busy.
 ```
+
+### Fixed
+
+- Hosting compute on an 8 GB phone no longer starves it. The VM's memory stays
+  on the phone while it runs, and at half of RAM (3.5 GB on a Pixel 10a)
+  Android killed apps, the host stopped answering, and the VM died. The
+  default is now the smaller of half of RAM and RAM minus 4.5 GB (2.5 GB on a
+  Pixel 10a, which builds as fast), and "advanced" allows up to RAM minus
+  4 GB instead of 1.5 times the default. A larger setting saved by an earlier
+  version is brought down to the new limit.
+- The VM keeps half the phone's cores online (four on a Pixel 10a), leaving
+  the rest to the phone. A build at the default parallelism took as long.
+- Stop (in the notification or the app) stops the VM at once, instead of
+  waiting behind other host work, which under memory pressure took minutes.
 
 ## [0.0.10] - 2026-11-29
 

@@ -51,7 +51,9 @@ class HostService : Service() {
     private var active = false
     /** Set on [ops], and also by STOP's hard stop from the main thread. */
     @Volatile private var stopping = false
-    private var wakeLock: PowerManager.WakeLock? = null
+    /** When the phone stays awake for this boot; see [AwakeKeeper]. */
+    private var awake: AwakeKeeper? = null
+    private val awakeTimer = Executors.newSingleThreadScheduledExecutor { Thread(it, "vmhost-awake").apply { isDaemon = true } }
     private var bridge: Bridge? = null
     private var proxy: Proxy? = null
     private var brokerThread: Thread? = null
@@ -155,6 +157,7 @@ class HostService : Service() {
         ops.execute {
             stopAll()
             if (store.read().active) publish(HostPhase.STOPPED, "")
+            awakeTimer.shutdownNow()
         }
         ops.shutdown()
         ipcThread.quitSafely()
@@ -280,8 +283,8 @@ class HostService : Service() {
                 }
             }
 
-            wakeLock = getSystemService(PowerManager::class.java)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "azula:vmhost").also { it.acquire() }
+            val keeper = newAwakeKeeper().also { it.bootStarted() }
+            awake = keeper
 
             publish(HostPhase.BOOTING, "")
             val v = AvfVm.recreate(this, p, disk, seed)
@@ -296,7 +299,7 @@ class HostService : Service() {
                 val cur = vm ?: throw IllegalStateException("vm not running")
                 cur.connectVsock(port)
             }
-            bridge = Bridge(File(filesDir, "run"), conn).also { it.start() }
+            bridge = Bridge(File(filesDir, "run"), conn, onOpen = keeper::sessionOpened, onClose = keeper::sessionClosed).also { it.start() }
             proxy = Proxy(conn).also { it.start() }
             startBroker(p)
         } catch (e: Throwable) {
@@ -351,7 +354,37 @@ class HostService : Service() {
             }
             publish(HostPhase.RUNNING, "")
             HostLog.to("host", "RUNNING (+${elapsed()}s since START)")
+            awake?.bootDone()
         }
+    }
+
+    /**
+     * The `azula:vmhost` partial wake lock, held only while [AwakeKeeper] says the guest has work.
+     * Not reference-counted, so acquire and release are idempotent.
+     */
+    private fun newAwakeKeeper(): AwakeKeeper {
+        val wl = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "azula:vmhost")
+            .apply { setReferenceCounted(false) }
+        return AwakeKeeper(
+            lock = object : AwakeKeeper.Lock {
+                override fun acquire() = wl.acquire()
+                override fun release() { if (wl.isHeld) wl.release() }
+            },
+            runningJobs = {
+                val cur = vm ?: throw IllegalStateException("vm not running")
+                WorkerJobs.countRunning({ port -> cur.connectVsock(port) }, JOBS_QUERY_TIMEOUT_MS)
+            },
+            scheduler = { delayMs, task ->
+                try {
+                    val f = awakeTimer.schedule(task, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    AwakeKeeper.Cancel { f.cancel(false) }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    AwakeKeeper.Cancel {} // the service is going away; stopAll releases the lock
+                }
+            },
+            log = { HostLog.to("awake", it) },
+        )
     }
 
     /** Copies the seed (an app asset) to `filesDir/vm/seed.iso` (design D2). */
@@ -601,8 +634,8 @@ class HostService : Service() {
             try { v.stop() } catch (e: Throwable) { HostLog.to("host", "vm.stop: $e") }
             try { v.close() } catch (e: Throwable) { HostLog.to("host", "vm.close: $e") }
         }
-        wakeLock?.takeIf { it.isHeld }?.release()
-        wakeLock = null
+        awake?.close()
+        awake = null
         runningSince = 0
         active = false
         HostLog.to("host", "stopped")
@@ -646,6 +679,8 @@ class HostService : Service() {
         private const val TOOLS_DEADLINE_MS = 15 * 60_000L
         /** A run this long counts as stable: the restart budget resets. */
         private const val STABLE_MS = 5 * 60_000L
+        /** How long the guest gets to list its jobs before the phone is let sleep anyway. */
+        private const val JOBS_QUERY_TIMEOUT_MS = 10_000L
 
         /** The directory holding the state file; watched by the UI process. */
         fun stateDir(ctx: Context): File = File(ctx.filesDir, "vmhost-state")

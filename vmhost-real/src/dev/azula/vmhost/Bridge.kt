@@ -11,8 +11,16 @@ import java.util.concurrent.atomic.AtomicInteger
  * `<runDir>/worker.sock` (a filesystem Unix socket in a 0700 directory, itself 0600)
  * bridged to the VM's vsock port 1024. The broker dials this socket to reach the
  * guest worker, so only this app's uid can.
+ *
+ * [onOpen] and [onClose] run once per connection, from accept to close: the host keeps the
+ * phone awake while any is open ([AwakeKeeper]).
  */
-internal class Bridge(private val runDir: File, private val vm: VsockConnector) {
+internal class Bridge(
+    private val runDir: File,
+    private val vm: VsockConnector,
+    private val onOpen: () -> Unit = {},
+    private val onClose: () -> Unit = {},
+) {
     @Volatile private var running = true
     private var bound: LocalSocket? = null
     private var server: LocalServerSocket? = null
@@ -47,6 +55,15 @@ internal class Bridge(private val runDir: File, private val vm: VsockConnector) 
     }
 
     private fun handle(id: Int, c: LocalSocket) {
+        onOpen()
+        try {
+            splice(id, c)
+        } finally {
+            onClose()
+        }
+    }
+
+    private fun splice(id: Int, c: LocalSocket) {
         val t0 = System.currentTimeMillis()
         HostLog.to("bridge", "#$id accepted")
         val pfd = try {

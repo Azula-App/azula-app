@@ -34,7 +34,18 @@
 ### Store notes
 
 ```text
+- Hosting compute on your phone no longer keeps it awake while nothing runs, so an idle host uses much less battery. It still answers cloud sessions while the phone sleeps.
 ```
+
+### Changed
+
+- An idle compute host lets the phone sleep. Hosting used to hold the phone
+  awake the whole time: on a Pixel 10a an idle host drew 53.7 mA, against
+  32.8 mA with hosting off. The phone now stays awake only while the VM
+  starts, while a cloud session runs a command or moves files, while a
+  detached job runs, and for a minute after. A sleeping phone still answers:
+  the network wakes it, and the first command after a sleep answers in about
+  a second.
 
 ## [0.0.11] - 2026-11-29
 

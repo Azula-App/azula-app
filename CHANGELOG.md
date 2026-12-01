@@ -35,6 +35,7 @@
 
 ```text
 - Hosting compute on your phone no longer keeps it awake while nothing runs, so an idle host uses much less battery. It still answers cloud sessions while the phone sleeps.
+- azula uses much less data while idle. It no longer reconnects to every relay server every 20 to 30 seconds.
 ```
 
 ### Changed
@@ -46,6 +47,16 @@
   detached job runs, and for a minute after. A sleeping phone still answers:
   the network wakes it, and the first command after a sleep answers in about
   a second.
+
+### Fixed
+
+- azula uses much less data while idle, in the app and in the phone's compute
+  host. iroh 1.5.0 reconnected to every relay server on each 20 to 26 s
+  network check instead of reusing the connections it keeps open
+  (n0-computer/iroh#4715), about 2.5 KB/s per endpoint. Both now carry a
+  patched iroh (iroh-kmp 0.2.4, azula-cli 0.4.5). On a Pixel 10a hosting
+  compute with the phone awake, the app's idle traffic fell from 8.96 to 2.25
+  packets/s (5.7 to 0.8 KB/s).
 
 ## [0.0.11] - 2026-11-29
 

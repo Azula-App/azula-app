@@ -284,9 +284,14 @@ jobs:
 
   ios:
     needs: version
-    runs-on: macos-latest
+    # App Store Connect wants builds from the current SDK: from April 2027 it refuses
+    # uploads built with an iOS SDK older than 27 (ITMS-90725). macos-latest still
+    # defaults to Xcode 26, so use the Xcode 27 image and pin the version, which
+    # matches the Xcode used for local builds. Bump both together.
+    runs-on: xcode-27
     timeout-minutes: 120 # release Kotlin/Native linking for iosArm64 is slow when cold
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       NEW_VERSION: ${{ needs.version.outputs.version }}
       NEW_VERSION_CODE: ${{ needs.version.outputs.version_code }}
       KOTLIN_CLI_NO_WELCOME_BANNER: '1'
@@ -314,6 +319,11 @@ jobs:
             exit 1
           }
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+
+      - name: Show the Xcode and iOS SDK in use
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

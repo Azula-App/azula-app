@@ -415,6 +415,17 @@ private fun ReadyContent(svc: HostSetupService, onConnect: () -> Unit) {
         )
     }
 
+    HostPanelRow("host-ports-row") {
+        Column(Modifier.weight(1f)) {
+            Text("open job ports on this phone", color = AzulaColors.text0, fontFamily = Fonts.ui, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("a server a job starts shows up at localhost on this phone · one notification per port", color = AzulaColors.textDim2, fontFamily = Fonts.mono, fontSize = 11.sp)
+        }
+        Switch(
+            checked = svc.openJobPorts, onCheckedChange = { svc.chooseOpenJobPorts(it) },
+            modifier = Modifier.testTag("host-ports-toggle"),
+        )
+    }
+
     HostButton("connect a cloud session", "host-connect", enabled = running) { onConnect() }
     if (!running) HostMono("start hosting to connect a session", tag = "host-connect-hint")
 

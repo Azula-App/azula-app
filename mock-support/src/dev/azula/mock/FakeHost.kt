@@ -60,6 +60,10 @@ class FakeVmHost(
     override fun setPlanOverride(override: PlanOverride) { this.override = override }
     override fun planOverride(): PlanOverride = override
 
+    var openJobPortsOn = true
+    override fun setOpenJobPorts(on: Boolean) { openJobPortsOn = on }
+    override fun openJobPorts(): Boolean = openJobPortsOn
+
     override fun provision() {
         provisionCalls++
         overrideAtProvision = override

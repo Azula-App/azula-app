@@ -34,6 +34,13 @@
 ### Store notes
 
 ```text
+```
+
+## [0.0.12] - 2026-12-07
+
+### Store notes
+
+```text
 - Hosting compute on your phone no longer keeps it awake while nothing runs, so an idle host uses much less battery. It still answers cloud sessions while the phone sleeps.
 - azula uses much less data while idle. It no longer reconnects to every relay server every 20 to 30 seconds.
 - A server a job starts on your phone's host (say a dev server on port 8080) now opens at localhost:8080 on the phone, with Open and Close in a notification.

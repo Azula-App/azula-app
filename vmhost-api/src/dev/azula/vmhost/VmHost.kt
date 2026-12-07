@@ -21,6 +21,15 @@ interface VmHost {
     fun planOverride(): PlanOverride
 
     /**
+     * The "Open job ports on this phone" setting (default on): while hosting, a listener a job
+     * starts in the guest also opens at the same port on the phone's localhost. Takes effect at
+     * once on a running host (turning it off closes every phone port), and persists.
+     */
+    fun setOpenJobPorts(on: Boolean)
+
+    fun openJobPorts(): Boolean
+
+    /**
      * Sets the phone up as a host, and keeps going until it is hosting (design D9 S3). Call
      * it the moment the user taps "set up", in parallel with the permission step: it
      * downloads, verifies and unpacks the guest image (no permission needed), then waits for

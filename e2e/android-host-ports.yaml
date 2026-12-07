@@ -1,0 +1,22 @@
+appId: app.azula
+---
+# DRAFT, not run (compute-guest-ports 4.4). Android only, on a device that hosts (the Pixel; the
+# emulator has no AVF). Precondition: the app is already hosting and RUNNING, and a job is serving
+# on guest port 8080, started from another machine:
+#
+#   azula compute exec --detach -- python3 -m http.server 8080
+#
+# The flow checks that the guest-port notification appears and that Open shows the page. Don't
+# clearState: that would drop the host's setup.
+- launchApp
+- openNotification
+# The worker is polled once a second, so this is generous.
+- extendedWaitUntil:
+    visible: "localhost:8080.*"
+    timeout: 15000
+- tapOn: "Open"
+# The browser takes over; python's directory listing is the page.
+- extendedWaitUntil:
+    visible: "Directory listing for /"
+    timeout: 15000
+- takeScreenshot: e2e/screenshots/android-host-ports-open

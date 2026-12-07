@@ -36,7 +36,23 @@
 ```text
 - Hosting compute on your phone no longer keeps it awake while nothing runs, so an idle host uses much less battery. It still answers cloud sessions while the phone sleeps.
 - azula uses much less data while idle. It no longer reconnects to every relay server every 20 to 30 seconds.
+- A server a job starts on your phone's host (say a dev server on port 8080) now opens at localhost:8080 on the phone, with Open and Close in a notification.
 ```
+
+### Added
+
+- Job ports open on the phone. While the phone hosts compute, a server that a
+  job starts in the VM on port 1024 or higher (`python3 -m http.server 8080`,
+  a dev server) also opens at the same port on the phone's `localhost`, within
+  a few seconds, so a URL the server prints works in the phone's browser. Each
+  open port has a low-importance "Guest ports" notification, grouped with the
+  hosting one, showing the command and job; **Open** shows the page and
+  **Close** closes the port on the phone until that server stops and starts
+  again. If another app already holds the port on the phone, the notification
+  says so and has no **Open**. Ports are reachable from the phone only, never
+  from the network. "Open job ports on this phone" in the hosting screen
+  turns it off (on by default) and closes every open port at once. Needs the
+  guest's updated worker, which an existing VM installs at its next boot.
 
 ### Changed
 

@@ -56,6 +56,10 @@ class HostService : Service() {
     private val awakeTimer = Executors.newSingleThreadScheduledExecutor { Thread(it, "vmhost-awake").apply { isDaemon = true } }
     private var bridge: Bridge? = null
     private var proxy: Proxy? = null
+    /** Phone localhost for guest ports; read from the main thread too (**Close**), so volatile. */
+    @Volatile private var ports: PortPublisher? = null
+    /** Watches the "Open job ports" setting file; held so it isn't collected. */
+    private var portsSetting: android.os.FileObserver? = null
     private var brokerThread: Thread? = null
     private var restarts = 0
     private var startedAt = 0L
@@ -106,6 +110,7 @@ class HostService : Service() {
             allocatedBytes = { f -> runCatching { android.system.Os.stat(f.path).st_blocks * 512 }.getOrDefault(0L) },
         )
         HiddenApi.enable()
+        PortNotifier.clearStale(this)
         // A previous :vmhost process may have died with a live state on disk.
         publish(HostPhase.STOPPED, "")
         HostLog.to("host", "service created (pid ${android.os.Process.myPid()})")
@@ -130,11 +135,24 @@ class HostService : Service() {
         }
         val action = intent.action ?: HostProtocol.ACTION_START
         HostLog.to("host", "onStartCommand action=$action")
+        if (action == HostProtocol.ACTION_CLOSE_PORT) {
+            // From a guest-port notification: not a host command, so no startForeground and no state change.
+            val port = intent.getIntExtra(HostProtocol.EXTRA_PORT, -1)
+            val p = ports
+            if (p != null) p.suppress(port)
+            else {
+                // A notification outlived its host; nothing is listening, so just take it down.
+                PortNotifier(this, smallIcon()).cancel(port)
+                if (!active && !provisioning) stopSelf()
+            }
+            return if (provisioner.load().doneFor(seedId)) START_NOT_STICKY else START_STICKY
+        }
         promote(store.read())
         when (action) {
             HostProtocol.ACTION_STOP -> {
                 synchronized(provisionLock) { provisionCancel.set(true); provisioning = false }
                 stopVmNow()
+                ports?.stop() // the phone's ports go at once; stopAll waits its turn on ops
                 ops.execute {
                     stopAll()
                     publish(HostPhase.STOPPED, "")
@@ -228,6 +246,7 @@ class HostService : Service() {
             .setContentTitle("azula — compute host")
             .setContentText(text)
             .setOngoing(true)
+            .setGroup(PortNotifier.GROUP)
             .apply {
                 // A progress bar while a download, check or unpack has a known length (in per mille).
                 if (s.phase == HostPhase.PROVISIONING && s.bytesTotal > 0) {
@@ -301,6 +320,15 @@ class HostService : Service() {
             }
             bridge = Bridge(File(filesDir, "run"), conn, onOpen = keeper::sessionOpened, onClose = keeper::sessionClosed).also { it.start() }
             proxy = Proxy(conn).also { it.start() }
+            // Phone localhost starts at Ready (markRunningIfReady), once the worker is up to answer.
+            val stateDir = stateDir(this)
+            ports = PortPublisher(conn, PortNotifier(this, smallIcon()), enabled = OpenJobPortsFile.read(stateDir))
+            @Suppress("DEPRECATION") // FileObserver(File, Int) needs API 29; minSdk is 26.
+            portsSetting = object : android.os.FileObserver(stateDir.absolutePath, CLOSE_WRITE or MOVED_TO) {
+                override fun onEvent(event: Int, path: String?) {
+                    if (path == OpenJobPortsFile.NAME) ports?.setEnabled(OpenJobPortsFile.read(stateDir))
+                }
+            }.also { it.startWatching() }
             startBroker(p)
         } catch (e: Throwable) {
             HostLog.to("host", "start failed: ${android.util.Log.getStackTraceString(e)}")
@@ -355,6 +383,7 @@ class HostService : Service() {
             publish(HostPhase.RUNNING, "")
             HostLog.to("host", "RUNNING (+${elapsed()}s since START)")
             awake?.bootDone()
+            ports?.start()
         }
     }
 
@@ -626,6 +655,8 @@ class HostService : Service() {
         brokerThread = null
         if (brokerUp) runCatching { AzulaHost.stop() }
         brokerUp = false
+        portsSetting?.stopWatching(); portsSetting = null
+        ports?.stop(); ports = null
         proxy?.stop(); proxy = null
         bridge?.stop(); bridge = null
         val v = vm

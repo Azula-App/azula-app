@@ -38,6 +38,10 @@ class AndroidVmHost(context: Context) : VmHost {
 
     override fun planOverride(): PlanOverride = PlanOverrideFile.read(store.dir)
 
+    override fun setOpenJobPorts(on: Boolean) = OpenJobPortsFile.write(store.dir, on)
+
+    override fun openJobPorts(): Boolean = OpenJobPortsFile.read(store.dir)
+
     override fun provision() {
         ctx.startForegroundService(Intent(ctx, HostService::class.java).setAction(HostProtocol.ACTION_PROVISION))
     }

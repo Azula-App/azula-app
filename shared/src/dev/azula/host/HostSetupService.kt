@@ -74,6 +74,10 @@ class HostSetupService(
     var planOverride by mutableStateOf(PlanOverride())
         private set
 
+    /** "Open job ports on this phone": a job's listeners also open at the same port on localhost. */
+    var openJobPorts by mutableStateOf(true)
+        private set
+
     var committed by mutableStateOf(false)
         private set
     var done by mutableStateOf(false)
@@ -131,6 +135,7 @@ class HostSetupService(
             committed = platform!!.setupCommitted
             done = platform.setupDone
             planOverride = vmHost!!.planOverride()
+            openJobPorts = vmHost.openJobPorts()
             scope.launch { vmHost!!.state.collect { onHostState(it) } }
             scope.launch { granter!!.state.collect { grant = it; onGrantState(it) } }
             granter!!.refresh()
@@ -284,6 +289,11 @@ class HostSetupService(
 
     fun setHosting(on: Boolean) {
         if (on) vmHost?.start() else vmHost?.stop()
+    }
+
+    fun chooseOpenJobPorts(on: Boolean) {
+        openJobPorts = on
+        vmHost?.setOpenJobPorts(on)
     }
 
     // ---- grants (task 3.4) ----

@@ -44,6 +44,7 @@ internal class PortPublisher(
     @Volatile private var epoch = 0
     private var watchFd: ParcelFileDescriptor? = null
     private var thread: Thread? = null
+    private var oldWorkerLogged = false
 
     init { core.setEnabled(enabled) }
 
@@ -90,9 +91,14 @@ internal class PortPublisher(
                 var gotSnapshot = false
                 try {
                     if (!guestHasPorts()) {
-                        log("the guest's worker has no ports/tcp; phone localhost stays off")
-                        return
+                        // The first boot of a new seed answers from the old worker until cloud-init
+                        // restarts it (azula-cli vm/avf-seed), so this is passing: ask again.
+                        if (!oldWorkerLogged) log("the guest's worker has no ports/tcp yet; asking again every ${BACKOFF_MAX_MS / 1000}s")
+                        oldWorkerLogged = true
+                        synchronized(lock) { if (running) lock.wait(BACKOFF_MAX_MS) }
+                        continue
                     }
+                    oldWorkerLogged = false
                     watch { gotSnapshot = true }
                 } catch (e: Exception) {
                     if (running) log("watch ended: ${e.toString().lineSequence().first()}")
